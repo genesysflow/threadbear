@@ -902,4 +902,9 @@
 //    with tasks.ask's reply, or { undo }. phone:cancel takes one back while
 //    its runner hasn't started it. Only for a runner whose heartbeat says
 //    `askTask: true`, which it sends only to 177 or later.
-export const API_VERSION = 177;
+// 178: relay:queueCommand's `update` takes `permissionMode` ("full", "auto" or
+//    "ask"), on its own and never with `by: "agent"`: the user changing the
+//    access of another runner's thread from the main Mac's app. The
+//    command's `result` is { permissionMode }, what that runner applied. A
+//    runner sends it only to 178 or later.
+export const API_VERSION = 178;

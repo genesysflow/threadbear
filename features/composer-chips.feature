@@ -25,6 +25,15 @@ Feature: The chips under the message box
     And the composer shows no outside hold
     And the "permission" menu shows "Full access" ticked
 
+  @composer.permission @remote-threads
+  Scenario: Another machine's thread can have its access changed from here
+    When I open the thread "Check the photo library backup"
+    And I pick "Ask before edits" from the "permission" menu
+    Then the composer's permission mode is "ask"
+    And the "permission" menu shows "Ask before edits" ticked
+    When I pick "Full access" from the "permission" menu
+    Then the composer's permission mode is "full"
+
   @composer.modelpicker
   Scenario: Opening the picker brings in newly available Claude and Codex models
     Given Claude and Codex will each list a new model on the next refresh

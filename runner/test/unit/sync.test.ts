@@ -1794,6 +1794,50 @@ test('an update from the main Mac changes the thread\'s login and model and says
   assert.equal(refused?.ok, false, 'only the main Mac sends carryOn');
 });
 
+test("the user's access change from the main Mac is applied; an agent's, the phone's, Plan first and Full access over an outside hold are refused", async () => {
+  const { h, sync, push, calls } = setupFull();
+  sync.start();
+  await sync.flushNow();
+  const make = (text: string) => h.runner.create({ text, cwd: h.cfg.defaults.cwd, accountId: 'claude-main', permissionMode: 'ask' }).thread;
+  const t = make('one');
+  const s = session(h, t.id);
+  s.init();
+  s.result('completed');
+  await tick();
+  const mode = () => h.runner.get(t.id).permissionMode;
+  const finished = (id: string) => calls.filter((c) => c.fn === 'sync:finishCommand').map((c) => c.args).find((f) => f.commandId === id);
+  let n = 0;
+  const send = async (args: Record<string, unknown>) => {
+    const commandId = `acc${++n}`;
+    push([{ commandId, kind: 'update', threadId: t.id, args, createdAt: n }]);
+    await tick(20);
+    return finished(commandId);
+  };
+  for (const args of [
+    { permissionMode: 'full' },
+    { permissionMode: 'full', from: 'phone' },
+    { permissionMode: 'full', from: 'mac', by: 'agent' },
+    { permissionMode: 'plan', from: 'mac' },
+    { permissionMode: 'root', from: 'mac' },
+  ]) {
+    assert.equal((await send(args))?.ok, false, JSON.stringify(args));
+    assert.equal(mode(), 'ask');
+  }
+  const raised = await send({ permissionMode: 'full', from: 'mac' });
+  assert.equal(raised?.ok, true);
+  assert.deepEqual(JSON.parse(String(raised?.result)), { permissionMode: 'full' });
+  assert.equal(mode(), 'full');
+  assert.equal((await send({ permissionMode: 'auto', from: 'mac' }))?.ok, true);
+  assert.equal(mode(), 'auto');
+  // Held back by an email: Full access would lift it unseen.
+  h.runner.threads.get(t.id)!.rec.outside = { source: 'email', since: '2026-12-24T00:00:00.000Z' } as never;
+  const held = await send({ permissionMode: 'full', from: 'mac' });
+  assert.equal(held?.ok, false);
+  assert.match(String(held?.note), /holding this thread back/);
+  assert.ok(h.runner.get(t.id).outside, 'the hold stays');
+  assert.equal((await send({ permissionMode: 'ask', from: 'mac' }))?.ok, true, 'less access is fine');
+});
+
 test('API 107: account descriptions/planEnded and thread poolId/effort/modelInUse are gated on MOBILE_PICKER_API_VERSION', () => {
   const richAccount = toAccountDoc(
     {

@@ -492,11 +492,54 @@ test("a login or model change goes to the thread's runner as one update, once th
   h.subs.get('relay:commandState')![1]!.onUpdate({ state: 'done' });
   await agent;
   assert.deepEqual(h.calls.filter((c) => c.fn === 'relay:queueCommand').at(-1)!.args.args, { model: 'haiku', by: 'agent' });
-  // Effort waits for API 112 (tested below); folder, pool and mode stay refused.
+  // Effort waits for API 112 and access for 178 (tested below); folder and pool stay refused.
   await assert.rejects(h.relay.call(T, 'threads.update', { threadId: T, effort: 'high' }), /once your Convex backend is updated/);
   await assert.rejects(h.relay.call(T, 'threads.update', { threadId: T, poolId: 'main' }), /isn't possible through Convex yet/);
   await assert.rejects(h.relay.call(T, 'threads.update', { threadId: T, accountId: 'claude-2', title: 'x' }), /on its own/);
   await assert.rejects(h.relay.call(T, 'threads.update', { threadId: T, model: 'opus', carryOn: true }), /carryOn goes with accountId/);
+});
+
+test("the user's access change goes to another runner from API 178, alone, and shows until its row catches up; an agent's never does", async () => {
+  const queued = (x: ReturnType<typeof harness>) => x.calls.filter((c) => c.fn === 'relay:queueCommand');
+  const old = harness({ apiVersion: 177 });
+  await assert.rejects(old.relay.call(T, 'threads.update', { threadId: T, permissionMode: 'full' }), /Changing its access .* once your Convex backend is updated/);
+  assert.equal(queued(old).length, 0);
+
+  const h = harness({ apiVersion: 178 });
+  // rpc-gate.ts marks every mode change from a thread's key, Full access too.
+  for (const mark of [{ byAgent: true }, { unconfine: false }, { agentThreadId: '8a30a7b3' }]) {
+    for (const permissionMode of ['full', 'ask']) {
+      await assert.rejects(h.relay.call(T, 'threads.update', { threadId: T, permissionMode, ...mark }), /Only the user changes the access/);
+    }
+  }
+  for (const permissionMode of ['plan', 'root', null, 1]) await assert.rejects(h.relay.call(T, 'threads.update', { threadId: T, permissionMode }), /permissionMode must be one of/);
+  for (const extra of [{ title: 'x' }, { model: 'opus' }, { archived: true }, { liftOutsideSince: 'x' }]) {
+    await assert.rejects(h.relay.call(T, 'threads.update', { threadId: T, permissionMode: 'full', ...extra }), /on its own/);
+  }
+  assert.equal(queued(h).length, 0, 'nothing refused is queued');
+
+  const mode = () => (h.relay.overlay(h.remote).threads[0] as Record<string, unknown>).permissionMode;
+  const before = mode();
+  const set = h.relay.call(T, 'threads.update', { threadId: T, permissionMode: 'full' });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(queued(h).at(-1)!.args.args, { permissionMode: 'full' });
+  assert.equal(mode(), 'full', 'shown while it is on its way');
+  h.subs.get('relay:commandState')![0]!.onUpdate({ state: 'done', result: { permissionMode: 'full' } });
+  assert.equal(((await set) as { thread: { permissionMode: string } }).thread.permissionMode, 'full');
+  assert.equal(mode(), 'full', 'and over the row from before');
+
+  // Refused there: back to what it was, with that runner's reason.
+  const g = harness({ apiVersion: 178 });
+  const gMode = () => (g.relay.overlay(g.remote).threads[0] as Record<string, unknown>).permissionMode;
+  const held = g.relay.call(T, 'threads.update', { threadId: T, permissionMode: 'full' });
+  await new Promise((r) => setImmediate(r));
+  g.subs.get('relay:commandState')![0]!.onUpdate({ state: 'failed', note: 'An email is holding this thread back' });
+  await assert.rejects(held, /holding this thread back/);
+  assert.equal(gMode(), before);
+  const tooOld = g.relay.call(T, 'threads.update', { threadId: T, permissionMode: 'full' });
+  await new Promise((r) => setImmediate(r));
+  g.subs.get('relay:commandState')![1]!.onUpdate({ state: 'failed', note: 'nothing to change' });
+  await assert.rejects(tooOld, /once Threadbear on .* is updated/);
 });
 
 test('effort changes go to another runner from API 112, publish thread.updated, and stay across list overlays until the row catches up', async () => {

@@ -981,8 +981,14 @@ do it another way, and a note in the thread says so.
 
 A thread on another machine shows its real access in the composer
 (Auto, Ask before edits and so on), or "Access unknown" while that
-machine runs a Threadbear from before 18 Nov 2026. It can only be
-changed in the app on that machine.
+machine runs a Threadbear from before 18 Nov 2026. Click it to switch the
+thread to Full access, Auto or Ask before edits from here, the same as on
+that machine. It needs that machine online, and works from your main
+computer (the one that lists the others' threads). Only you can: an agent
+asking for it is refused, whatever its own access. Two things are still
+done on the machine itself: Plan first, and Full access for a thread that
+an email or other outside content is holding back, as only its own app
+shows you the hold.
 
 ### When an agent needs a password or a key
 

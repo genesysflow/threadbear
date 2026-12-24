@@ -293,7 +293,7 @@ export class RelayOverrides {
 
   /**
    * Reconciles all active overrides for `threadId` against an authoritative row
-   * (`base`), returning the overlaid object and whether any non-effort override
+   * (`base`), returning the overlaid object and whether any override that can move its state
    * remained active (so stale `waitState` should be dropped).
    */
   apply(
@@ -313,7 +313,8 @@ export class RelayOverrides {
       if (res.overlay) {
         if (res.value === undefined) delete out[k];
         else out[k] = res.value === PUT_AWAY ? UNTIL_RESTART : res.value;
-        if (k !== 'effort') activeNonEffort = true;
+        // Neither moves what the row's state says.
+        if (k !== 'effort' && k !== 'permissionMode') activeNonEffort = true;
       }
     }
     if (!kept.size) this.entries.delete(threadId);

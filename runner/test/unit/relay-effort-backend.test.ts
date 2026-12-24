@@ -72,6 +72,25 @@ test('commandArgs accepts effort (and null) on update commands and rejects inval
   assert.throws(() => commandArgs('update', { effort: 'high', carryOn: true }), /carryOn goes with accountId/);
 });
 
+test("commandArgs takes the user's access change alone, never an agent's or Plan first", () => {
+  for (const permissionMode of ['full', 'auto', 'ask']) assert.deepEqual(commandArgs('update', { permissionMode }), { permissionMode });
+  for (const permissionMode of ['plan', 'root', null, 1]) assert.throws(() => commandArgs('update', { permissionMode }), /permissionMode must be one of/);
+  assert.throws(() => commandArgs('update', { permissionMode: 'full', by: 'agent' }), /only the user/);
+  assert.throws(() => commandArgs('update', { permissionMode: 'ask', by: 'agent' }), /only the user/);
+  for (const extra of [{ title: 'x' }, { effort: 'high' }, { archive: true }, { from: 'phone' }]) assert.throws(() => commandArgs('update', { permissionMode: 'full', ...extra }), /one thing/);
+});
+
+test("an access change is only the main Mac's key's to queue, and keeps what that runner applied", async () => {
+  const b = await setup();
+  const args = { permissionMode: 'full' };
+  assert.equal(await outcome(call(b.ctx, relay.queueCommand, { key: MINI_KEY, runnerId: MINI, threadId: 'B', kind: 'update', args })), 'forbidden');
+  const cmd = await call(b.ctx, relay.queueCommand, { key: OWNER, runnerId: MINI, threadId: 'B', kind: 'update', args });
+  assert.deepEqual(b.rows('commands').find((c) => c._id === cmd)!.args, { permissionMode: 'full', from: 'mac' });
+  await call(b.ctx, sync.takeCommand, { key: MINI_KEY, commandId: cmd });
+  await call(b.ctx, sync.finishCommand, { key: MINI_KEY, commandId: cmd, ok: true, result: JSON.stringify({ permissionMode: 'full' }) });
+  assert.deepEqual((await call(b.ctx, relay.commandState, { key: OWNER, commandId: cmd })).result, { permissionMode: 'full' });
+});
+
 test('an effort-only update command from the main Mac keeps its applied result on finishCommand', async () => {
   const b = await setup();
   const cmd = await call(b.ctx, relay.queueCommand, { key: OWNER, runnerId: MINI, threadId: 'B', kind: 'update', args: { effort: 'high' } });

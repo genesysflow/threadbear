@@ -48,6 +48,14 @@ export function isPermissionMode(v: unknown): v is PermissionMode {
   return typeof v === 'string' && (PERMISSION_MODES as readonly string[]).includes(v);
 }
 
+// What a thread on another runner can be switched to from the main Mac's app
+// (backend API 178). Not Plan first, which is for one task and is approved
+// on a card.
+export const REMOTE_ACCESS_MODES = ['full', 'auto', 'ask'] as const satisfies readonly PermissionMode[];
+export function isRemoteAccessMode(v: unknown): v is (typeof REMOTE_ACCESS_MODES)[number] {
+  return typeof v === 'string' && (REMOTE_ACCESS_MODES as readonly string[]).includes(v);
+}
+
 // A new thread's mode in a `create` command another runner takes through
 // the backend (docs/protocol/runners.md, "Other runners' threads through the
 // backend"). Plan first goes as Ask with `plan: true`: a runner or backend
