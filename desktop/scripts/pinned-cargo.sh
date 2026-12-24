@@ -53,8 +53,11 @@ done
 # beside install-app.sh) puts its copy in place in one rename, which fails
 # if the other's got there first, so neither deletes the toolchain the other
 # is compiling with (the second cross-lab review). New pins, a new folder.
+# By full path, never the PATH's. Some Linuxes (Arch) have no /usr/bin/shasum.
+sha256=(/usr/bin/shasum -a 256)
+[[ -x /usr/bin/shasum ]] || sha256=(/usr/bin/sha256sum)
 cache="${THREADBEAR_RUST_CACHE:-$HOME/Library/Caches/Threadbear/rust}"
-key="$(printf '%s' "$pins" | /usr/bin/shasum -a 256 | cut -c1-12)"
+key="$(printf '%s' "$pins" | "${sha256[@]}" | cut -c1-12)"
 prefix="$cache/$channel-$host-$key"
 if [[ ! -x "$prefix/bin/cargo" || "$(cat "$prefix/pinned" 2>/dev/null || true)" != "$pins" ]]; then
   echo "Getting Rust $channel for $host, checked against main's pins (about 1 GB unpacked, once)." >&2
@@ -69,7 +72,7 @@ if [[ ! -x "$prefix/bin/cargo" || "$(cat "$prefix/pinned" 2>/dev/null || true)" 
     else
       curl --proto '=https' --tlsv1.2 -sSfL --retry 3 "$url" -o "$file"
     fi
-    got="$(/usr/bin/shasum -a 256 "$file" | awk '{ print $1 }')"
+    got="$("${sha256[@]}" "$file" | awk '{ print $1 }')"
     if [[ "$got" != "$sha" ]]; then
       echo "Rust $channel's $part for $host isn't the one main pins (SHA-256 $got, not $sha), so nothing was built." >&2
       exit 1
