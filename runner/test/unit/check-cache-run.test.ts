@@ -318,6 +318,23 @@ test("a cargo that can't answer --version is passed over for rustup's", () => {
   }
 });
 
+test("a RUSTUP_TOOLCHAIN in the terminal (mise's) doesn't override the pinned Rust", () => {
+  const c = checkout();
+  try {
+    const used = path.join(c.home, 'cargo-used');
+    c.put('bin/cargo', `#!/bin/bash\necho "toolchain=\${RUSTUP_TOOLCHAIN-unset} $*" >>${JSON.stringify(used)}\n`, 0o755);
+    c.put('bin/rustc', '#!/bin/bash\n[ "$1" != --version ] || echo "rustc 1.99.1"\n', 0o755);
+    c.put('bin/npm', '#!/bin/bash\n[ "$1" != --version ] || echo "10.9.4"\nexit 0\n', 0o755);
+    const r = run(c, ['--quick'], { PATH: pathWithoutCargo(path.join(c.root, 'bin')), RUSTUP_TOOLCHAIN: '1.100.1' });
+    assert.equal(r.status, 0, r.out);
+    const lines = fs.readFileSync(used, 'utf8').trim().split('\n');
+    assert.ok(lines.some((l) => l.includes('--no-fail-fast')), 'the desktop steps ran');
+    assert.deepEqual(lines.filter((l) => !l.startsWith('toolchain=unset ')), []);
+  } finally {
+    c.remove();
+  }
+});
+
 test('a broken shim on PATH falls through to the next answering cargo on PATH', () => {
   const c = checkout();
   try {

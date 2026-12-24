@@ -96,6 +96,11 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# rustup takes this over rust-toolchain.toml's pin, and mise exports it for
+# whatever Rust its own config names: from a terminal that had it, a newer
+# clippy failed a landing on code nobody had changed (24 Dec 2026).
+unset RUSTUP_TOOLCHAIN
 # Node: THREADBEAR_NODE, else the node on PATH, else nvm's newest
 # Node 24 or newer, else Homebrew's (runner/scripts/find-node.sh).
 . "$ROOT/runner/scripts/find-node.sh"
