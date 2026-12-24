@@ -11,7 +11,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import crypto from 'node:crypto';
 import net from 'node:net';
 import fs from 'node:fs';
-import { authProof, isNonce, newNonce } from '../../src/rpc-auth.ts';
+import { authProof, isNonce, newNonce, threadKey } from '../../src/rpc-auth.ts';
+import { CallerGate } from '../../src/rpc-gate.ts';
 import { scheduledSendMethods } from '../../src/handover.ts';
 
 test('the draining server queues scheduled messages with their origin and rejects a moved thread', async () => {
@@ -918,6 +919,40 @@ test("the agent tools resolve a whole thread id without listing every thread", a
   assert.equal(lists, 1);
   const missing = await read.handler({ threadId: '00000000-0000-0000-0000-000000000000' } as never, {} as never);
   assert.equal(missing.isError, true);
+});
+
+// Backend API 178: the access menu of a thread on another machine. The relay
+// refuses what's marked an agent's (relay.test.ts); here, that the user's pick
+// gets there clean and a thread's own key never does, Full access or not.
+test("the user's access pick for another runner's thread reaches the relay clean, and a thread's own is marked an agent's", async () => {
+  const relayed: Record<string, unknown>[] = [];
+  const relay = {
+    owns: (id: string) => id === 'far',
+    ownerOf: () => 'runner_secondary',
+    call: async (_id: string, _method: string, p: Record<string, unknown>) => { relayed.push(p); return { thread: {} }; },
+    create: async () => ({}),
+    listFolder: async () => ({}),
+    logins: async () => ({}),
+  };
+  const h = makeHarness();
+  const server = new RpcServer({ host: '127.0.0.1', port: 0, token: TOKEN, runner: h.runner, log: nullLogger, relay, gate: new CallerGate({ runner: h.runner }) });
+  const { port } = await server.listen();
+  const url = `ws://127.0.0.1:${port}/rpc`;
+  const app = await RunnerClient.connect(url, TOKEN);
+  try {
+    await app.call('threads.update', { threadId: 'far', permissionMode: 'full' });
+    assert.deepEqual(relayed.splice(0), [{ threadId: 'far', permissionMode: 'full' }]);
+    for (const permissionMode of ['full', 'auto', 'ask'] as const) {
+      const me = h.runner.create({ text: permissionMode, accountId: 'claude-3', permissionMode }).thread;
+      const agent = await RunnerClient.connect(url, threadKey(TOKEN, me.id), { threadId: me.id });
+      try {
+        await agent.call('threads.update', { threadId: 'far', permissionMode: 'full', byAgent: false }).catch(() => undefined);
+      } finally { agent.close(); }
+      const got = relayed.splice(0);
+      assert.ok(got.every((p) => p.byAgent === true), `${permissionMode}: ${JSON.stringify(got)}`);
+      assert.equal(got.length, permissionMode === 'full' ? 1 : 0, 'below Full access it is refused before the relay');
+    }
+  } finally { app.close(); await server.close(); }
 });
 
 // Daybreak 113: the app showed a thread moving here as this Mac's while its
