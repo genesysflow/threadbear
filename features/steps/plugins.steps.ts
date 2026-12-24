@@ -55,6 +55,11 @@ Then('only the plugin {string} has a dot', async function (this: ThreadbearWorld
   await this.until(`a dot on "${name}" alone`, (d) => rows(d).filter((r) => r.dot).map((r) => r.name).join() === name);
 });
 
+When('I press "Turn on all" beside Suggested', async function (this: ThreadbearWorld) {
+  await this.until('the suggested plugins', (d) => plugins(d)?.groups.some((g) => g.name === 'Suggested'));
+  await this.app.do({ cmd: 'click', title: 'See what each of these can do, and turn them all on with one yes' });
+});
+
 When('I pick the plugin {string}', async function (this: ThreadbearWorld, name: string) {
   await this.until(`"${name}" on the list`, (d) => rows(d).some((r) => r.name === name));
   await this.app.do({ cmd: 'click', title: `Show ${name}` });
@@ -174,7 +179,17 @@ When("I press {string} on the plugin's page", async function (this: ThreadbearWo
   const tip = x.main?.label === label ? x.main.tip : x.stay === label ? "Leave it as it is. You won't be asked again about this version" : tips[label];
   assert.ok(tip, `no "${label}" on ${JSON.stringify(x)}`);
   await scrollTo(this, tip);
-  await this.app.do({ cmd: 'click', title: tip });
+  // A sheet still sliding away takes the press, so the blue button's is made
+  // again until something comes of it.
+  const again = x.main?.label === label && !x.main.blocked;
+  for (let press = 0; press < (again ? 5 : 1); press++) {
+    await this.app.do({ cmd: 'click', title: tip });
+    for (const end = Date.now() + 1_000; again && Date.now() < end;) {
+      const d = await this.app.dump();
+      if (sheet(d) !== null || plugins(d)?.busy.length || JSON.stringify(detail(d)) !== JSON.stringify(x)) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
 });
 
 Then("{string} on the plugin's page is held back by {string}", async function (this: ThreadbearWorld, label: string, why: string) {

@@ -150,9 +150,9 @@ Rules that make Limited mean something:
   Even `npm run storybook` runs whatever that project's files say, so a plugin on
   everywhere must not do it in a repo you've just opened. Anything else is one yes for
   every project (Mike, 23 Dec 2026: "Do I have to approve it for every single
-  project?"): reading git runs nothing of the repo's, and a button is pressed. Some of
-  Mike's own patches run commands everywhere, so when those move, such a plugin could be
-  on everywhere too, with its commands waiting for one press in a project that's new to it.
+  project?"): reading git runs nothing of the repo's, a button is pressed, and a check
+  that names its files runs by itself only where an agent with Full access has just changed
+  one, and could have run it anyway (his Lint is on everywhere this way).
 - **What it reads and where it talks are shown together:** "Can send what it reads
   to api.example.com".
 - **A prompt button's words are part of the list**, as they tell an agent with your
@@ -407,15 +407,21 @@ about four months, some by outside authors, so a directory grows slowly.
      projects as patches do, and `replaces`, which takes over a patch's parts one
      at a time while the plugin is on, so the two never show together and turning
      it off brings the patch back.
-   - Walkies goes first, as it has nearly every kind there is. A plugin's rows are
-     compared with its patch's before it lands.
+   - 11 of Mike's repos have one each, 23 Dec 2026: Walkies, Poddle, Stash It,
+     Cannvas, Sammy Cam, Bruce, Dad's shed, Pool, Stocks, Port Geo and the blog.
+     Every panel and button gave the same rows as its patch on live data. Turn on
+     all is for this: one yes to a list of what each can do, rather than eleven.
    - A pipe or `~` moves into a script in the repo. A script's own code can't be
      approved that way, only its name, which is why a plugin that runs one is on
      per project.
-   - Still need something new: a page whose address is worked out as it's shown
-     (`storybook`), an icon that's a picture (`tandem`), and a check on every
-     project (`lint`). Not repos, so they'd be added as folders: `channel`,
-     `workbench-storage`.
+   - This repo's App Store panel is Mike's alone, so a plugin suggested here would
+     be offered to everyone with a copy. His own are suggested from
+     `~/.threadbear/plugins.json` instead, each for the project it names (built 23
+     Dec 2026). It can't take over a repo's patch, which isn't beside it, so
+     `app-store.ts` goes once he has the plugin on.
+   - Built for the rest, 23 Dec 2026: a page on this computer whose port is worked
+     out as it's shown (`storybook`), a picture for an icon (`tandem`), and his own
+     list's `for` taking several folders or every project (`lint`, `storybook`).
 4. **Plugin pages and the directory.** Sample panels, pictures and clips, then
    listing, updates from it, reports and the block list.
 5. **Patches go.** First a release that says so in What's new, with a prompt

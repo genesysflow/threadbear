@@ -1,8 +1,9 @@
 // What `tb status` and `tb archive limits` say of the archive's search
 // index in Convex (docs/archive-search-plan.md, stage 3, S8): when it last
 // took today's text, and what it's short of, from what the schedule already
-// keeps (archive-schedule.ts). It says what's known and no more: never that
-// all of something is in it, as text may be waiting anywhere before it.
+// keeps (archive-schedule.ts). It says what's known and no more: that all
+// of something is in it only by the proof (archive-proof.ts), which looks
+// at each thread.
 // Any of this runner's threads may ask too (runner.status, rpc-gate.ts), as
 // they may for every title but a private thread's, which is never in it.
 import { dayStart, periodSpan, samePeriod, type Period } from './archive-periods.ts';
@@ -11,6 +12,7 @@ import { blocker, nextAt, type Blocked, type PeriodState } from './archive-sched
 import type { BuiltAt } from './archive-index.ts';
 import type { Free } from './archive-limits.ts';
 import type { UploadStatus } from './archive-upload.ts';
+import type { Span, Why } from './archive-proof.ts';
 
 // A period with something its segment lacks, or with none. `put`: when it
 // last went up (true: at a time not kept; none: Convex has none of it).
@@ -25,7 +27,7 @@ export type Progress = { open: number; built?: number | true; next?: number; beh
 
 /** Threads not in the index, or not all of them: how many, and the first few. */
 type Out = { n: number; ids: string[] };
-export type LeftOut = { held: string[]; part: Out; again: Out; refused: Out; unread: Out; noNum: number };
+export type LeftOut = { held: string[]; cut: Out; part: Out; again: Out; refused: Out; unread: Out; noNum: number };
 type Named = { n: number; names: string[] };
 
 export type IndexStatus = {
@@ -38,8 +40,15 @@ export type IndexStatus = {
   wait?: { reading: number; short?: true } | 'marks' | 'start' | 'failed';
   // The names of the first few of each, those that may be shown.
   // `refused`: Convex won't take its text yet. `unread`: its file couldn't be read.
+  // `cut`: something removed from it couldn't be taken out of this computer's index (an older runner doesn't say).
   // `stuck`: couldn't be opened as the last runner handed over, so nothing new of them is read.
-  leftOut: { held: Named; part: Named; again: Named; refused: Named; unread: Named; stuck: Named; noNum: number };
+  leftOut: { held: Named; cut?: Named; part: Named; again: Named; refused: Named; unread: Named; stuck: Named; noNum: number };
+  // What of this runner's threads is in it (archive-proof.ts), as of when it
+  // was last asked: all text before `to`, but in `gaps` and of `threads`.
+  // `lost`: events that aren't whole in this computer's own index;
+  // `withheld`: those left out of it. `unproved`: not worked out in the time it had, so far.
+  proof?: { to: number; gaps: Span[]; threads: ({ why: Why | 'held' } & Named)[]; lost: number; withheld: number };
+  unproved?: true;
   // What went up (tries that failed too) since then: midnight UTC, or the runner's start.
   sent: { since: number; puts: number; bytes: number };
   // Why the last try at all of it failed, until a put goes or the wait after it is over.
@@ -130,6 +139,29 @@ function textLine(s: UploadStatus, now: number): string | undefined {
   return some.length ? `    text upload, which it's built from: ${some.join('; ')}` : undefined;
 }
 
+const MISSING: Record<Why | 'held', string> = {
+  new: "not in this computer's index yet",
+  unread: 'with something new not read yet',
+  held: "whose folder can't be read yet",
+  tool: 'waiting for a tool to finish',
+  refused: "whose text Convex won't take yet",
+  sending: 'not all uploaded yet',
+  number: 'waiting for the next upload of the index',
+  left: 'waiting for the next upload of the index',
+};
+
+// What's in it for sure, and what may not be: one line, short when all is.
+function proofLine(p: NonNullable<IndexStatus['proof']>, now: number): string {
+  const parts = [...(p.lost ? [`${count(p.lost, 'event')} only in part`] : []), ...(p.withheld ? [`${p.withheld.toLocaleString('en-US')} withheld`] : [])];
+  const lost = parts.length ? ` (${parts.join(', ')})` : '';
+  const spans = p.gaps.slice(0, SPANS).map((g) => (g.from <= 0 ? `before ${clock(g.to, now)}` : `${clock(g.from, now)} to ${clock(g.to, now)}`));
+  const missing = [
+    ...(spans.length ? [`text from ${spans.join(', ')}${p.gaps.length > SPANS ? ` and ${p.gaps.length - SPANS} more times` : ''}`] : []),
+    ...p.threads.map((t) => `${count(t.n, 'thread')} ${MISSING[t.why]}${t.names.length ? ` (${t.names.map((n) => `"${n}"`).join(', ')}${t.n > t.names.length ? `, and ${t.n - t.names.length} more` : ''})` : ''}`),
+  ];
+  return `    all text to ${clock(p.to, now)} is in it${lost}${missing.length ? `, but maybe not: ${missing.join('; ')}` : ''}`;
+}
+
 /** What `tb archive limits <size>` says instead of lines worked out under the old limit. */
 export function formatRecheck(s: IndexStatus | NoIndex): string {
   if ('none' in s) return formatIndex(s);
@@ -142,7 +174,8 @@ export function formatIndex(s: IndexStatus | NoIndex, now = Date.now()): string 
   if ('none' in s) return `${head} none from this computer: ${s.none === 'tooOld' ? 'the Convex backend is too old for it (it deploys with the next update)' : "only the main Mac's goes up yet"}`;
   const p = s.progress;
   const reading = typeof s.wait === 'object' ? `still reading your threads in${s.wait.reading ? ` (${s.wait.reading} to go)` : ''}, nothing goes into it until that's done` : undefined;
-  const marks = s.wait === 'marks' ? "starts once Convex has said what it holds of your threads' text" : undefined;
+  const many = s.text?.tooManyMarks && `Convex holds text of more threads than are read here (${s.text.tooManyMarks.toLocaleString('en-US')})`;
+  const marks = s.wait === 'marks' ? (many ? `can't start: ${many}` : "starts once Convex has said what it holds of your threads' text") : undefined;
   // Its day is a UTC one: called today only where that's today here, too.
   const isToday = p?.open === startOfDay(now);
   // A part of a day by its hours here; today's or an older one's day by day.
@@ -157,11 +190,15 @@ export function formatIndex(s: IndexStatus | NoIndex, now = Date.now()): string 
   // Not while something holds it all up, said below, or it's going now.
   const next = p?.next === undefined || s.wait || s.failing || p.behind.some((b) => b.t1 === null) ? '' : `, ${p.built === undefined ? '' : 'newer text '}goes up next at about ${clock(Math.max(p.next, now), now)}`;
   const lines = [`${head} ${state}${next}; ${mib(s.sent.bytes)} sent since ${clock(s.sent.since, now)}, ${count(s.sent.puts, 'upload')} done`];
-  if (p && (reading ?? marks)) lines.push(`    ${reading ?? `nothing goes up: it ${marks}`}`);
+  if (p && (reading ?? marks)) lines.push(`    ${reading ?? `nothing goes up: ${many || `it ${marks}`}`}`);
+  else if (many && !marks) lines.push(`    ${many}, so it may miss some`);
   if (p && s.wait === 'start') lines.push('    nothing goes up in the first few minutes after the runner starts');
   if (s.failing || (p && s.wait === 'failed')) lines.push(`    the last try failed, will try again${s.failing ? `: ${s.failing}` : ''}`);
   const text = s.text && textLine(s.text, now);
   if (text) lines.push(text);
+  // Not while threads are read in for the first time (most are missing), or
+  // Convex holds text of more than are read (it may miss some): said above.
+  if ((s.proof || s.unproved) && !many && typeof s.wait !== 'object') lines.push(s.proof ? proofLine(s.proof, now) : "    how much of your threads' text is in it isn't worked out yet");
   const say = (what: string, why: Behind['why']) => {
     const some = (p?.behind ?? []).filter((b) => b.why === why);
     if (!some.length) return;
@@ -189,6 +226,7 @@ export function formatIndex(s: IndexStatus | NoIndex, now = Date.now()): string 
     lines.push(`    ${what}: ${count(o.n, 'thread')}${names ? `: ${names}${o.n > o.names.length ? `, and ${o.n - o.names.length} more` : ''}` : ''}`);
   };
   out('left out until their folder can be read', s.leftOut.held);
+  if (s.leftOut.cut) out("left out until what was removed from them is out of this computer's index too (tried again every 10 minutes)", s.leftOut.cut);
   out('still being read', s.leftOut.part);
   out('left out until their text is uploaded again', s.leftOut.again);
   out("Convex won't take their text yet, asked again later", s.leftOut.refused);

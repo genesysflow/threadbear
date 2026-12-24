@@ -1461,16 +1461,16 @@ test('S6a: a thread held at the snapshot touches its days in that period once it
     assert.equal(periodsOf(b.r)[0]!.threads, 1);
     o.index.buildDone(b.periods, b.dseq);
     assert.deepEqual(dirty(o.index), [], `build ${i}`);
-    o.index.unheld([A]);
+    o.index.leftOutOver('held', [A]);
     assert.deepEqual(dirty(o.index), [], 'another thread unheld: nothing');
   }
-  o.index.unheld([B]);
+  o.index.leftOutOver('held', [B]);
   assert.deepEqual(daysIn(o.index, P), [dayOf(OCT + 86_400_000), dayOf(OCT + 2 * 86_400_000)]);
   assert.deepEqual(dirty(o.index), ['2026-10-01'], 'only the period it was left out of, not November');
   const again = build(o.index, o.dbFile, { at: OCT });
   assert.equal(periodsOf(again.r)[0]!.threads, 2);
   o.index.buildDone(again.periods, again.dseq);
-  o.index.unheld([B]);
+  o.index.leftOutOver('held', [B]);
   assert.deepEqual(dirty(o.index), [], 'once only');
 });
 
@@ -1486,7 +1486,7 @@ test('S6a: a thread both part read and held when left out is touched as either e
   o.catchUp(B);
   assert.deepEqual(dirty(o.index), ['2026-10-01'], 'read to its end');
   clean(o.index);
-  o.index.unheld([B]);
+  o.index.leftOutOver('held', [B]);
   assert.deepEqual(dirty(o.index), ['2026-10-01'], 'and unheld');
   // Left out again, then dropped: nothing kept of it.
   build(o.index, o.dbFile, { at: OCT, held: [B] });
@@ -1544,9 +1544,9 @@ test('S6b: a held thread with nothing a build would take in the period (all of i
   for (const id of [A, B]) o.catchUp(id);
   held(o.index, [{ id: A, through: 1, rev: 1 }, { id: B, through: 1, rev: 1 }]);
   build(o.index, o.dbFile, { at: OCT, held: [A, B] });
-  assert.deepEqual(leftOut(o.index), [`1@2026-10-01:2`], 'A noted, B not');
+  assert.deepEqual(leftOut(o.index), [`1@2026-10-01:10`], 'A noted, B not');
   build(o.index, o.dbFile, { at: Date.UTC(2026, 10, 14), held: [B] });
-  assert.deepEqual(leftOut(o.index), [`1@2026-10-01:2`, `2@2026-11-01:2`], 'B, held in November where Convex holds it');
+  assert.deepEqual(leftOut(o.index), [`1@2026-10-01:10`, `2@2026-11-01:10`], 'B, held in November where Convex holds it');
 });
 
 test('S6b: left-out notes go with their thread however it goes: a rebuild (openMore), and drop or exclude of one the index has no row of', () => {
@@ -1597,7 +1597,7 @@ test('S6b: a thread unheld while a build of its period runs: the put leaves that
   held(o.index, [{ id: A, through: 1, rev: 1 }, { id: B, through: 2, rev: 1 }]);
   clean(o.index);
   let unheld = false;
-  const b = build(o.index, o.dbFile, { at: OCT, held: [B], sliceMs: 0, between: () => !unheld && (o.index.unheld([B]), (unheld = true)) });
+  const b = build(o.index, o.dbFile, { at: OCT, held: [B], sliceMs: 0, between: () => !unheld && (o.index.leftOutOver('held', [B]), (unheld = true)) });
   assert.ok(unheld && periodsOf(b.r)[0]!.threads === 1, JSON.stringify(b.r));
   o.index.buildDone(b.periods, b.dseq);
   assert.deepEqual(dirty(o.index), ['2026-10-01'], 'touched after its snapshot');
@@ -1632,8 +1632,8 @@ test('S6b: a thread read again (`again`) and held: left out of each build, and b
   assert.deepEqual(oct(), ['2026-10-01']);
   assert.equal(put([A]), 1, 'held: left out');
   assert.deepEqual(oct(), []);
-  assert.deepEqual(leftOut(o.index), [`1@2026-10-01:2`]);
-  o.index.unheld([A]);
+  assert.deepEqual(leftOut(o.index), [`1@2026-10-01:10`]);
+  o.index.leftOutOver('held', [A]);
   assert.deepEqual(oct(), ['2026-10-01'], 'recovered');
   assert.equal(put([]), 2);
   assert.deepEqual(oct(), []);

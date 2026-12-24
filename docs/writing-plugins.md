@@ -19,7 +19,7 @@ Look at the page before you call it done.
 ## Where to put it
 
 - **For one repo:** in the repo, at `.threadbear/plugins/<name>/`, with a line in
-  `.threadbear/plugins.json` so it's suggested to anyone who opens the repo:
+  `.threadbear/plugins.json` so it's suggested to anyone with a thread in the repo, or a project that has it:
 
   ```json
   { "suggests": [{ "path": "./.threadbear/plugins/build-times", "why": "How long each build took" }] }
@@ -27,11 +27,21 @@ Look at the page before you call it done.
 
   Threadbear reads the main checkout's copy. Written in a worktree, it shows up once it lands
   on main, so use `preview` until then.
-- **For everywhere, or just you:** any folder of its own, added with **Add a folder**.
+- **For one project, but only you:** in your home folder, at `~/.threadbear/plugins/<name>/`,
+  with a line in `~/.threadbear/plugins.json` that says which project. It's suggested to you
+  and nobody else with a copy of the repo:
+
+  ```json
+  { "suggests": [{ "path": "./.threadbear/plugins/app-store", "for": "~/dev/app", "why": "Where it stands with Apple" }] }
+  ```
+- **For everywhere:** any folder of its own, added with **Add a folder**.
+
+  `for` can also be a list of folders, or `"*"` for every project.
 
 One yes can cover every project, unless it runs commands by itself (`reach.run`, or an
-`afterTurn`): then it's turned on a project at a time. So read git with `git` rather than a
-command, and give it `where` if it only makes sense in some projects (`{ "files": [".git"] }`).
+`afterTurn` without `edited`): then it's turned on for the projects picked. So read git with
+`git` rather than a command, say which files a check is about, and give it `where` if it only
+makes sense in some projects (`{ "files": [".git"] }`).
 
 Nothing runs until the user turns it on, on the **Plugins** page. You can't do that for them:
 tell them it's there, what it adds and what it can reach.
@@ -71,6 +81,8 @@ export async function read({ run }) {
   commas and takes no options. Write the few lines, or have the command print it ready.
 - A row has `title` and any of `detail`, `trailing`, `section`, `icon`, `url`, `path` and
   `tone` (`attention`, `working`, `done`, `failed`, `warning`).
+- A row's `url` needs its host in `reach.links` (`["github.com"]`). That's for https: one at
+  home with only http is listed whole (`"http://nas.example"`).
 - `"live": true` keeps the badge and summary fresh while the panel is closed, for every
   thread in the inbox. Leave it out unless the badge matters.
 - A read gets 25 seconds in all, and each command 20.
@@ -132,8 +144,7 @@ copy of Threadbear without plugins, it is. The plugin has to be in the same repo
 - A cache of the patch's own goes: `cacheMs` does that.
 - Shell in a command (`&&`, a pipe, `~`, `$HOME`) goes in a script in the repo that the
   plugin runs by name. Have it print JSON.
-- `where.files` is the nearest to `appliesTo`. A page whose address is worked out as it's
-  shown, and a panel of rows with switches, can't move yet.
+- `where.files` is the nearest to `appliesTo`. A panel of rows with switches can't move yet.
 - Try it with `tb plugin preview`, and compare the rows with the patch's.
 
 ## Ask for as little as you can

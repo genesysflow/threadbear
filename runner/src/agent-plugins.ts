@@ -14,7 +14,7 @@ import { atomicWriteFileSync, readJsonSync } from './fsutil.ts';
 import { startupEnv } from './startup-env.ts';
 import type { Logger } from './log.ts';
 import { ErrorCode, RpcError } from './protocol.ts';
-import { LIVE_MIN_MS, PLUGIN_NAMESPACE, SCRIPT_RE, afterWhat, commandsOf, namesOwnFile, needsProject, newReach, parsePluginUi, shownLine, whereAdded, type PluginContribution, type PluginReach, type PluginUi } from './plugin-ui.ts';
+import { LIVE_MIN_MS, PLUGIN_NAMESPACE, SCRIPT_RE, afterWhat, commandsOf, namesOwnFile, needsProject, newReach, parsePluginUi, portIsRead, shownLine, whereAdded, type PluginContribution, type PluginReach, type PluginUi } from './plugin-ui.ts';
 import { readPluginPage, type PluginPage } from './plugin-page.ts';
 import { mainProject, projectHas } from './plugin-projects.ts';
 import { readSuggestions } from './plugin-suggestions.ts';
@@ -123,8 +123,14 @@ type PluginAdds = { id: string; kind: PluginContribution['kind']; title: string;
 
 /** A plugin a repo suggests, as looked at: nothing of it has run. */
 export type SuggestedPlugin = {
+  /** The repo that suggests it, or with `own` the project your own is for. */
   repo: string;
   repoName: string;
+  own?: true;
+  /** Yours, for more than one: all of them, `repo` the first. */
+  projects?: string[];
+  /** Yours, for every project. */
+  everywhere?: true;
   path: string;
   dir: string;
   why?: string;
@@ -1235,8 +1241,8 @@ export type AgentPluginsDeps = {
   pathEnv?: () => string | undefined;
   /** Whether plugins may add things you see here (the `plugins` experiment). */
   uiOn?: () => boolean;
-  /** The folders your threads are in, whose repos may suggest plugins. */
-  threadFolders?: () => string[];
+  /** The folders whose repos may suggest plugins: your threads' and your projects'. */
+  suggestingFolders?: () => string[];
   /** What may show, or where, changed: threads read theirs again. */
   uiChanged?: () => void;
   now?: () => number;
@@ -1630,12 +1636,12 @@ export class AgentPluginsStore {
     this.deps.publish?.(this.list());
   }
 
-  /** The plugins repos you have threads in suggest, without the ones added. Reads only. */
+  /** The plugins the repos of your threads and projects suggest, and your own, without the ones added. Reads only. */
   private suggested(): SuggestedPlugin[] {
     const now = this.now();
     if (!this.suggestedCache || now - this.suggestedCache.at >= SUGGESTED_KEPT_MS) {
       const list: SuggestedPlugin[] = [];
-      for (const s of readSuggestions(this.deps.threadFolders?.() ?? [])) {
+      for (const s of readSuggestions(this.deps.suggestingFolders?.() ?? [], this.deps.homeDir)) {
         let loaded: LoadedPlugin;
         try {
           loaded = loadAgentPlugin(s.dir, path.join(this.dataRoot, '_probe'), { ...this.loadOpts(), small: true });
@@ -1644,7 +1650,8 @@ export class AgentPluginsStore {
           continue;
         }
         const ui = loaded.ui;
-        const problem = loaded.errors[0] ?? loaded.trustError ?? ui?.problem ?? this.ownFileProblem(loaded, s.dir);
+        const everywhere = s.everywhere && ui && needsProject(ui) ? `${EACH_PROJECT} Name the projects it's for.` : undefined;
+        const problem = loaded.errors[0] ?? loaded.trustError ?? ui?.problem ?? this.ownFileProblem(loaded, s.dir) ?? everywhere;
         list.push({
           ...s,
           name: loaded.name ?? path.basename(s.dir),
@@ -1879,21 +1886,26 @@ export class AgentPluginsStore {
   }
 
   /**
-   * Adds a plugin a repo suggests. A Limited one is allowed as it was shown and
-   * on for that repo. A Full access one is only added, off: trusting it is a
+   * Adds a plugin a repo suggests, or one of your own. A Limited one is allowed
+   * as it was shown and on where the screen said: that repo, unless `where`
+   * says more. A Full access one is only added, off: trusting it is a
    * click of its own, on the page that says what it starts.
    */
-  addSuggested(dir: string, digest: string, repo: string, seen?: string[]): PluginsListResponse {
+  addSuggested(dir: string, digest: string, repo: string, seen?: string[], where: Pick<TrustWhere, 'projects' | 'everywhere'> = {}): PluginsListResponse {
     if (!this.uiOn()) throw new RpcError(ErrorCode.badParams, 'The Plugins experiment is off.');
     this.suggestedCache = undefined;
     const found = this.suggested().find((s) => s.dir === dir && s.repo === repo);
     if (!found) throw new RpcError(ErrorCode.badParams, "That repo doesn't suggest this plugin now. Look again.");
     if (found.problem) throw new RpcError(ErrorCode.badParams, found.problem);
     if (found.digest !== digest) throw new RpcError(ErrorCode.badParams, 'The plugin changed since it was shown. Look at it again.');
+    // An app from before these showed one project, and that's all it was a yes to.
+    if (Boolean(found.everywhere) !== Boolean(where.everywhere)) throw new RpcError(ErrorCode.badParams, found.everywhere ? "It's for every project, which this app doesn't show yet. Update Threadbear first." : "Where it's for changed since it was shown. Look at it again.");
+    const projects = where.projects ?? [repo];
+    if (!found.everywhere && (!projects.length || projects.some((p) => !(found.projects ?? [repo]).includes(p)))) throw new RpcError(ErrorCode.badParams, "Where it's for changed since it was shown. Look at it again.");
     const { plugin, list } = this.add(dir);
     if (found.access === 'full') return list;
     try {
-      return this.trust(plugin.id, true, digest, { folder: repo, ...(seen ? { seen } : {}) });
+      return this.trust(plugin.id, true, digest, { ...(found.everywhere ? { everywhere: true } : { projects }), ...(seen ? { seen } : {}) });
     } catch (e) {
       this.remove(plugin.id);
       throw e;
@@ -2264,6 +2276,7 @@ function whatItDoes(c: PluginContribution): string {
   if (c.kind === 'afterTurn') return c.run ? `runs ${afterWhat(c)}` : '';
   const often = c.read?.live ? `at most every ${every(Math.max(LIVE_MIN_MS, c.read.cacheMs))}` : undefined;
   let does = '';
+  if (c.url !== undefined && portIsRead(c.url)) return `shows a page from this computer, and looks for it ${often ?? 'as it opens'}`;
   if (c.url !== undefined) does = `${c.kind === 'panel' ? 'shows' : 'opens'} ${new URL(c.url).host}`;
   else if (c.prompt !== undefined) does = 'sends a message';
   else if (c.run) does = 'runs a command';
@@ -2323,6 +2336,10 @@ export function agentPluginMethods(store: AgentPluginsStore): Record<string, (p:
     if (typeof v !== 'string' || !v.trim()) throw new RpcError(ErrorCode.badParams, `${key} is required`);
     return v;
   };
+  const whereIn = (p: Record<string, unknown>): Pick<TrustWhere, 'projects' | 'everywhere'> => ({
+    ...(Array.isArray(p.projects) && p.projects.every((x) => typeof x === 'string') ? { projects: p.projects as string[] } : {}),
+    ...(typeof p.everywhere === 'boolean' ? { everywhere: p.everywhere } : {}),
+  });
   const seenIn = (p: Record<string, unknown>) => (Array.isArray(p.reach) ? p.reach.filter((k): k is string => typeof k === 'string') : []);
   return {
     'plugins.list': () => store.list(),
@@ -2338,12 +2355,11 @@ export function agentPluginMethods(store: AgentPluginsStore): Record<string, (p:
       const enable = typeof p.enable === 'boolean' ? p.enable : true;
       return store.trust(id, enable, typeof p.digest === 'string' ? p.digest : undefined, {
         ...(typeof p.folder === 'string' && p.folder ? { folder: p.folder } : {}),
-        ...(Array.isArray(p.projects) && p.projects.every((x) => typeof x === 'string') ? { projects: p.projects as string[] } : {}),
-        ...(typeof p.everywhere === 'boolean' ? { everywhere: p.everywhere } : {}),
+        ...whereIn(p),
         seen: seenIn(p),
       });
     },
-    'plugins.addSuggested': (p) => store.addSuggested(needStr(p, 'dir'), needStr(p, 'digest'), needStr(p, 'repo'), seenIn(p)),
+    'plugins.addSuggested': (p) => store.addSuggested(needStr(p, 'dir'), needStr(p, 'digest'), needStr(p, 'repo'), seenIn(p), whereIn(p)),
     'plugins.setProjects': (p) => {
       if (!Array.isArray(p.projects) || !p.projects.every((x) => typeof x === 'string')) throw new RpcError(ErrorCode.badParams, 'projects must be a list of folders');
       return store.setProjects(needStr(p, 'id'), p.projects as string[], p.everywhere === true);

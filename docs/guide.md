@@ -763,7 +763,7 @@ file.
 
 #### The quilt
 
-An experiment (Settings > Experiments), in the desktop app. You have a quilt
+An experiment (Settings > Advanced > Experiments), in the desktop app. You have a quilt
 with 16 felt squares to earn: your 100th, 1,000th, 5,000th and 10,000th thread, a
 thread every day for 30 or 100 days, one started at 3 am, and so on. Ones you
 managed before it was switched on are already there.
@@ -3797,9 +3797,9 @@ Skills and MCP servers both come from a read-only copy of the folder Threadbear 
 
 While the **Plugins** experiment is on (Settings > Advanced > Experiments), plugins can also add buttons, side panels and checks that run after a turn to your threads, and **Plugins** in the left bar (⌘7) has a page for them:
 
-- The list has the ones you've added, then under **Suggested** the ones your repos suggest. Pick one to see what it's for, how you use it, and a picture of it in a thread with made-up rows.
-- **Turn on** asks once: it lists everything the plugin will be able to do, with each command in full, and what it can't. Nothing runs before you say yes, and a list too long to fit is read to its end first. A suggested one is then on for the repo that suggested it. **Open a thread with it** takes you to one that has it.
-- **Add a folder** adds one of your own. Each has a switch, where it's on (**Every project**, or the ones you pick), its earlier versions with **Go back**, and **Remove** at the foot. Saying yes once is enough: turning on **Every project** asks nothing again. Only one that runs a project's commands by itself is picked a project at a time, so a project you've just downloaded can't have its code run by opening it.
+- The list has the ones you've added, then under **Suggested** the ones suggested by the repos in your projects or that you have a thread in, and any of your own listed in `~/.threadbear/plugins.json` with the projects each is for. Pick one to see what it's for, how you use it, and a picture of it in a thread with made-up rows.
+- **Turn on** asks once: it lists everything the plugin will be able to do, with each command in full, and what it can't. Nothing runs before you say yes, and a list too long to fit is read to its end first. A suggested one is then on for the repo that suggested it, or where your own list says. **Open a thread with it** takes you to one that has it. With more than one suggested, **Turn on all** beside Suggested lists what each can do and turns them on together, each only where it says (not one with Full access, which has a page of its own).
+- **Add a folder** adds one of your own. Each has a switch, where it's on (**Every project**, or the ones you pick), its earlier versions with **Go back**, and **Remove** at the foot. Saying yes once is enough: turning on **Every project** asks nothing again. Only one that runs commands to fill its panel or buttons, or after every turn, has to have its projects picked, so a project you've just downloaded can't have its code run by opening it.
 - A check runs a command by itself after a turn that changed the files it's about, and tells the agent if it fails. In a thread without Full access it waits as a button above the message box instead, and a panel that runs a command to fill itself is only filled when you open it.
 - One with no skills or MCP servers updates itself, and only asks when a new version wants to do more. The left bar's button gets a dot, **Review** shows what's new, and until you say yes you keep the version you have. **Stay on** that version and it stops asking until there's another.
 - A plugin with skills or MCP servers is **Full access**: it can do anything you can do on this computer, and it waits for you to trust it again whenever its files change. A suggested one is only added, turned off, and turning it on warns you and lists what it starts.
@@ -4529,6 +4529,11 @@ nothing from the release before you answer. There's only ever one; if you leave 
 a newer release goes into the same thread. A release Mike marks important
 (a security or data fix) starts one straight away. Change how often, or
 turn it off, in Settings (⌘,) > General > Updates from Mike.
+
+On a Mac, the runner starts at login and can open an update thread even
+after you quit the app. To stop the runner altogether, follow the
+[Mac uninstall guide](https://github.com/mikecann/threadbear/blob/main/docs/uninstall-mac.md).
+You can keep your threads and working folders.
 
 ### Moving off the old Mac app
 

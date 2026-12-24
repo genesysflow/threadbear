@@ -543,7 +543,7 @@ async function main(): Promise<void> {
     codexMainDir: cfg.codexMainDir,
     publish: (payload) => runner.publish({ method: 'plugins.updated', params: payload }),
     uiOn: () => !box && experimentOn(cfg.home, 'plugins'),
-    threadFolders: () => [...(runner?.threads.values() ?? [])].filter((st) => !st.rt.deleted && !st.rec.archivedAt).map((st) => st.rec.cwd),
+    suggestingFolders: () => runner?.suggestingFolders() ?? [],
     uiChanged: () => runner?.rereadAllPatches(),
   });
   agentPlugins.syncSkills();
@@ -1920,14 +1920,19 @@ async function main(): Promise<void> {
             return rec ? !searchable(rec) : undefined;
           },
           ids: () => [...runner.threads.keys(), ...keptIds()],
+          record: (id) => {
+            const rec = store.load(id);
+            return rec && searchable(rec) ? asIndexed(rec) : undefined;
+          },
+          gone: (id) => Boolean(runner.threads.get(id)?.rt.deleted || movesRef?.gone(id)),
           // A draining runner has let go of most of its threads, so from disk.
           starter: (id) => {
             const rec = runner.threads.get(id)?.rec ?? store.load(id);
             return rec ? { startedBy: rec.startedBy, outsideAt: rec.outsideAt } : undefined;
           },
           alive: (pid) => lockHolderAlive(pid, processInfo, (p, info) => runnerAlive(p, info)),
-          projectIds: (q) => {
-            const p = projects.find(q);
+          projectIds: async (q) => {
+            const p = await projectControl().find(q);
             return p ? [p.id] : [];
           },
           // Its text to the user's own Convex too (archive-upload.ts, stage 2).

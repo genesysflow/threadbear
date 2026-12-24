@@ -6,6 +6,9 @@ check the code against it before running anything. If the code does
 something that isn't on this list, treat that as a problem and say so.
 File references are where to look.
 
+[Stop the background runner and uninstall Threadbear](uninstall-mac.md),
+even if you've already removed the app or the checkout.
+
 Project coordinators were removed on 16 Dec 2026. A runner that had them may
 still have `coordinators.json`, `coordinator-history.jsonl`,
 `coordinator-tasks-moved.json`, a `coordinators/` folder and their hidden
@@ -1901,8 +1904,9 @@ With the **Plugins** experiment on, a plugin can add buttons and panels too
 (docs/protocol/plugins.md). `agent-plugins.json` then also holds what you allowed
 each to reach, the projects it's on for and its last ten versions, with a
 read-only copy of each version in `agent-plugins-snapshots/`. The runner reads
-`.threadbear/plugins.json` at the top of the repos your threads are in, and the
-folders of the plugins it suggests, to list them. It runs none of them.
+`.threadbear/plugins.json` at the top of the repos your threads are in and your
+projects have, and in your home folder, and the folders of the plugins it suggests, to list them. It
+runs none of them.
 
 For a new stable Codex release, Threadbear checks the launcher and platform
 package against signed provenance from the npm registry. It verifies the
