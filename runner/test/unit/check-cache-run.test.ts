@@ -335,6 +335,35 @@ test("a RUSTUP_TOOLCHAIN in the terminal (mise's) doesn't override the pinned Ru
   }
 });
 
+test("mise's shims ahead of rustup's don't lend the pinned cargo their own clippy, rustfmt or rustc", () => {
+  const c = checkout();
+  try {
+    c.put('rust-toolchain.toml', '[toolchain]\nchannel = "1.99.1"\n');
+    c.put('bin/npm', '#!/bin/bash\n[ "$1" != --version ] || echo "10.9.4"\nexit 0\n', 0o755);
+    const used = path.join(c.home, 'tools-used');
+    const tools = ['cargo-clippy', 'cargo-fmt', 'rustc'];
+    // A newer Rust's, found first.
+    c.put('bin/cargo', '#!/bin/bash\necho "cargo 1.100.1"\n', 0o755);
+    for (const t of tools) c.put(`bin/${t}`, `#!/bin/bash\necho "shim ${t}" >>${JSON.stringify(used)}\n`, 0o755);
+    const cargoHome = path.join(c.home, '.cargo', 'bin');
+    fs.mkdirSync(cargoHome, { recursive: true });
+    // As the real one: a subcommand is whichever cargo-<name> the PATH has first.
+    fs.writeFileSync(path.join(cargoHome, 'cargo'), '#!/bin/bash\ncase "$1" in\n--version) echo "cargo 1.99.1" ;;\nclippy|fmt) exec "cargo-$1" "$@" ;;\n*) rustc ;;\nesac\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(cargoHome, 'rustup'), '#!/bin/bash\n', { mode: 0o755 });
+    for (const t of tools) fs.writeFileSync(path.join(cargoHome, t), `#!/bin/bash\necho "pinned ${t}" >>${JSON.stringify(used)}\n`, { mode: 0o755 });
+    const r = run(c, ['--quick'], { PATH: pathWithoutCargo(path.join(c.root, 'bin')) });
+    assert.equal(r.status, 0, r.out);
+    // The runner's own steps may ask the PATH's rustc its version first.
+    const ran = fs.readFileSync(used, 'utf8').trim().split('\n');
+    for (const t of ['cargo-clippy', 'cargo-fmt']) {
+      assert.ok(!ran.includes(`shim ${t}`), ran.join('\n'));
+    }
+    assert.ok(ran.some((l) => l.startsWith('pinned ')), ran.join('\n'));
+  } finally {
+    c.remove();
+  }
+});
+
 test('a broken shim on PATH falls through to the next answering cargo on PATH', () => {
   const c = checkout();
   try {

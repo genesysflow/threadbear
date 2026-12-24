@@ -1114,12 +1114,26 @@ pick_cargo() {
   fi
   echo "$c"
 }
+# The tools of the cargo picked above, ahead of any others on the PATH: cargo
+# looks there for cargo-clippy, cargo-fmt and rustc, so with mise's shims first
+# rustup's pinned cargo ran mise's newer clippy (24 Dec 2026). Links to just
+# those, as its folder can hold another node too (Homebrew's, the system's).
+cargo_tools_first() {
+  local from="${1%/*}" to="$LOGS/cargo-tools" t
+  [ -n "$1" ] && [ ! -d "$to" ] && mkdir -p "$to" || return 0
+  for t in cargo-clippy clippy-driver cargo-fmt rustfmt rustc rustdoc; do
+    [ ! -x "$from/$t" ] || ln -s "$from/$t" "$to/$t"
+  done
+  export PATH="$to:$PATH"
+}
+
 # desktop/'s Rust as cargo fmt writes it (desktop/rustfmt.toml, with the
 # rustfmt of rust-toolchain.toml), --quick included: no build, a few seconds,
 # so it runs wherever this does, this Mac included. The log ends with the fix.
 if [ "$RUNNER_ONLY" = 0 ] && in_part "desktop format"; then
   if needed '^desktop/|^rust-toolchain\.toml$'; then
     FMT_CARGO="$(pick_cargo)"
+    cargo_tools_first "$FMT_CARGO"
     if [ -n "$FMT_CARGO" ]; then
       step "desktop format" "$ROOT/desktop" bash -c '"$1" fmt --all -- --check && exit 0
         printf "\ndesktop/ is not formatted as cargo fmt writes it (the diff is above).\nFix: cd desktop && cargo fmt --all, then commit what it changed.\n"
@@ -1222,6 +1236,7 @@ if [ "$RUNNER_ONLY" = 0 ]; then
     fi
   else
     CARGO="$(pick_cargo)"
+    cargo_tools_first "$CARGO"
     # On a Mac with no check host (anyone else's copy), each worktree built
     # desktop/ from cold in a target of its own: minutes a check and gigabytes
     # a worktree (Ville, 21 Nov). So these go through the shared targets a
