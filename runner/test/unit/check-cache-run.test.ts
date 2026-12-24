@@ -341,6 +341,8 @@ test("mise's shims ahead of rustup's don't lend the pinned cargo their own clipp
     c.put('rust-toolchain.toml', '[toolchain]\nchannel = "1.99.1"\n');
     c.put('bin/npm', '#!/bin/bash\n[ "$1" != --version ] || echo "10.9.4"\nexit 0\n', 0o755);
     const used = path.join(c.home, 'tools-used');
+    const seen = path.join(c.home, 'path-seen');
+    c.put('runner/test/unit/path.test.ts', `import { test } from 'node:test';\nimport fs from 'node:fs';\ntest('path', () => fs.writeFileSync(${JSON.stringify(seen)}, process.env.PATH ?? ''));\n`);
     const tools = ['cargo-clippy', 'cargo-fmt', 'rustc'];
     // A newer Rust's, found first.
     c.put('bin/cargo', '#!/bin/bash\necho "cargo 1.100.1"\n', 0o755);
@@ -353,11 +355,11 @@ test("mise's shims ahead of rustup's don't lend the pinned cargo their own clipp
     for (const t of tools) fs.writeFileSync(path.join(cargoHome, t), `#!/bin/bash\necho "pinned ${t}" >>${JSON.stringify(used)}\n`, { mode: 0o755 });
     const r = run(c, ['--quick'], { PATH: pathWithoutCargo(path.join(c.root, 'bin')) });
     assert.equal(r.status, 0, r.out);
-    // The runner's own steps may ask the PATH's rustc its version first.
     const ran = fs.readFileSync(used, 'utf8').trim().split('\n');
-    for (const t of ['cargo-clippy', 'cargo-fmt']) {
-      assert.ok(!ran.includes(`shim ${t}`), ran.join('\n'));
-    }
+    // The check itself may ask the PATH's rustc its version.
+    for (const t of ['cargo-clippy', 'cargo-fmt']) assert.ok(!ran.includes(`shim ${t}`), ran.join('\n'));
+    // And the runner's tests run on the PATH as it was.
+    assert.doesNotMatch(fs.readFileSync(seen, 'utf8'), /cargo-tools/);
     assert.ok(ran.some((l) => l.startsWith('pinned ')), ran.join('\n'));
   } finally {
     c.remove();

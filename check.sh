@@ -1064,7 +1064,7 @@ cargo_step() {
       record=""
     fi
   fi
-  step "$name" "$ROOT/desktop" "${LIMITED[@]}" "$CARGO" "$@"
+  PATH="${CARGO_PATH:-$PATH}" step "$name" "$ROOT/desktop" "${LIMITED[@]}" "$CARGO" "$@"
   [ -z "$record" ] || [ "$FAILED" != "$before" ] || mv "$sums" "$record"
 }
 # The cargo for desktop/: the first on the PATH that answers --version, unless
@@ -1118,13 +1118,16 @@ pick_cargo() {
 # looks there for cargo-clippy, cargo-fmt and rustc, so with mise's shims first
 # rustup's pinned cargo ran mise's newer clippy (24 Dec 2026). Links to just
 # those, as its folder can hold another node too (Homebrew's, the system's).
+# Only for the cargo steps (CARGO_PATH): the runner's tests refuse to trust a
+# PATH with a temporary folder on it.
 cargo_tools_first() {
   local from="${1%/*}" to="$LOGS/cargo-tools" t
-  [ -n "$1" ] && [ ! -d "$to" ] && mkdir -p "$to" || return 0
+  CARGO_PATH="$PATH"
+  [ -n "$1" ] && mkdir -p "$to" || return 0
   for t in cargo-clippy clippy-driver cargo-fmt rustfmt rustc rustdoc; do
-    [ ! -x "$from/$t" ] || ln -s "$from/$t" "$to/$t"
+    [ ! -x "$from/$t" ] || ln -sf "$from/$t" "$to/$t"
   done
-  export PATH="$to:$PATH"
+  CARGO_PATH="$to:$PATH"
 }
 
 # desktop/'s Rust as cargo fmt writes it (desktop/rustfmt.toml, with the
@@ -1135,7 +1138,7 @@ if [ "$RUNNER_ONLY" = 0 ] && in_part "desktop format"; then
     FMT_CARGO="$(pick_cargo)"
     cargo_tools_first "$FMT_CARGO"
     if [ -n "$FMT_CARGO" ]; then
-      step "desktop format" "$ROOT/desktop" bash -c '"$1" fmt --all -- --check && exit 0
+      PATH="$CARGO_PATH" step "desktop format" "$ROOT/desktop" bash -c '"$1" fmt --all -- --check && exit 0
         printf "\ndesktop/ is not formatted as cargo fmt writes it (the diff is above).\nFix: cd desktop && cargo fmt --all, then commit what it changed.\n"
         exit 1' _ "$FMT_CARGO"
     elif [ -n "${THREADBEAR_CHECK_CHANGED_FILE:-}" ]; then
